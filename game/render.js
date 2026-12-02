@@ -69,11 +69,27 @@ function drawHeroPortrait(ctx, x, y, r) {
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.clip();
-  // Flowing silver-violet hair, wider than the face.
-  ctx.fillStyle = HERO.hair;
+  // Flowing silver-violet hair, wider than the face, shaded like the
+  // in-game sprite: dark at the edges, bright at the crown.
+  const hairGrad = ctx.createRadialGradient(-r * 0.2, -r * 0.5, r * 0.1, 0, -r * 0.08, r * 0.9);
+  hairGrad.addColorStop(0, '#ede9fe');
+  hairGrad.addColorStop(0.45, HERO.hair);
+  hairGrad.addColorStop(1, '#6d28d9');
+  ctx.fillStyle = hairGrad;
   ctx.beginPath();
   ctx.arc(0, -r * 0.08, r * 0.82, 0, Math.PI * 2);
   ctx.fill();
+  // Shine strands over the crown.
+  ctx.strokeStyle = 'rgba(237, 233, 254, 0.9)';
+  ctx.lineWidth = Math.max(1, r * 0.04);
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.45, -r * 0.55);
+  ctx.quadraticCurveTo(-r * 0.1, -r * 0.8, r * 0.3, -r * 0.6);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.55, -r * 0.3);
+  ctx.quadraticCurveTo(-r * 0.3, -r * 0.55, r * 0.05, -r * 0.45);
+  ctx.stroke();
   ctx.fillStyle = HERO.hairDark;
   ctx.beginPath();
   ctx.moveTo(-r * 0.8, -r * 0.1);
@@ -109,7 +125,11 @@ function drawHeroPortrait(ctx, x, y, r) {
     ctx.beginPath();
     ctx.ellipse(ex, eyeY, r * 0.13, r * 0.19, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = HERO.eye;
+    const irisGrad = ctx.createRadialGradient(ex, eyeY + r * 0.02, r * 0.01, ex, eyeY + r * 0.02, r * 0.1);
+    irisGrad.addColorStop(0, '#c4b5fd');
+    irisGrad.addColorStop(0.6, HERO.eye);
+    irisGrad.addColorStop(1, '#4c1d95');
+    ctx.fillStyle = irisGrad;
     ctx.beginPath();
     ctx.arc(ex, eyeY + r * 0.02, r * 0.1, 0, Math.PI * 2);
     ctx.fill();
@@ -120,6 +140,9 @@ function drawHeroPortrait(ctx, x, y, r) {
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(ex - r * 0.03, eyeY - r * 0.05, r * 0.035, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(ex + r * 0.05, eyeY + r * 0.08, r * 0.02, 0, Math.PI * 2);
     ctx.fill();
     // Lash flick at the outer corner.
     ctx.strokeStyle = '#1e1b4b';
@@ -135,6 +158,28 @@ function drawHeroPortrait(ctx, x, y, r) {
   ctx.arc(-r * 0.34, r * 0.32, r * 0.07, 0, Math.PI * 2);
   ctx.arc(r * 0.34, r * 0.32, r * 0.07, 0, Math.PI * 2);
   ctx.fill();
+  // Arched brows, a tiny nose and a small mouth — the portrait matches the
+  // in-game face now, it is not just eyes and hair.
+  ctx.strokeStyle = '#6d28d9';
+  ctx.lineWidth = Math.max(1, r * 0.035);
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s * r * 0.34, eyeY - r * 0.26);
+    ctx.quadraticCurveTo(s * r * 0.24, eyeY - r * 0.33, s * r * 0.14, eyeY - r * 0.26);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(180, 120, 70, 0.8)';
+  ctx.lineWidth = Math.max(1, r * 0.03);
+  ctx.beginPath();
+  ctx.moveTo(r * 0.03, r * 0.28);
+  ctx.quadraticCurveTo(r * 0.08, r * 0.34, r * 0.02, r * 0.37);
+  ctx.stroke();
+  ctx.strokeStyle = '#be185d';
+  ctx.lineWidth = Math.max(1, r * 0.035);
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.08, r * 0.44);
+  ctx.quadraticCurveTo(0, r * 0.48, r * 0.08, r * 0.44);
+  ctx.stroke();
   // Golden circlet with a rose gem.
   ctx.strokeStyle = HERO.gold;
   ctx.lineWidth = Math.max(1.5, r * 0.06);
@@ -726,35 +771,54 @@ function drawShade(ctx, state, shade) {
 
 /** Aria, the Royal Archer: an original anime royal — silver-violet hair, a
  * golden circlet, a deep-blue robe with gold trim, a flowing cape, and an
- * ornate golden bow. Bold outlines and strong contrast, so she reads
- * instantly against the dark sea even at her small size. The collision
- * radius is unchanged; only the look is new. */
+ * ornate golden bow. She is drawn about twice her old size and shaded
+ * volumetrically — layered gradients, rim light, a drop shadow — so she
+ * reads as a character with depth, a 3D look from plain 2D canvas, not a
+ * flat blob. The collision radius is unchanged; only the look is new. */
 function drawKeeper(ctx, state) {
   const k = state.keeper;
   if (state.screen === 'title' && state.wave === 0) return;
   const blink = k.invuln > 0 && Math.sin(state.time * 30) > 0;
   // A little walk bob while moving, so the run reads as a run.
-  const bob = state.stationary ? 0 : Math.sin(state.time * 14) * 1.5;
+  const bob = state.stationary ? 0 : Math.sin(state.time * 14) * 3;
+  // Visual size: the figure is drawn at 2x in a scaled context, so she is
+  // a character on screen, not a dot. Hitbox and speed are untouched.
+  const S = 2;
   ctx.save();
   ctx.globalAlpha = blink ? 0.35 : 1;
   ctx.translate(k.x, k.y + bob);
-  // A violet-gold glow underfoot, so Aria never melts into the sea.
+  // Depth first: a soft drop shadow on the ground and a violet glow pooling
+  // underfoot, so Aria stands ON the sea instead of floating on it.
   ctx.save();
-  ctx.shadowColor = '#a78bfa';
-  ctx.shadowBlur = 20;
-  ctx.fillStyle = 'rgba(124, 58, 237, 0.55)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+  ctx.shadowBlur = 12;
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
   ctx.beginPath();
-  ctx.ellipse(0, 4, 18, 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 40, 26, 6, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  ctx.save();
+  ctx.shadowColor = '#a78bfa';
+  ctx.shadowBlur = 22;
+  ctx.fillStyle = 'rgba(124, 58, 237, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(0, 32, 32, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
   const fx = Math.cos(k.facing);
   const fy = Math.sin(k.facing);
-  const px = -fy;
-  const py = fx;
-  // The royal cape: deep blue, flaring behind her, gold-trimmed hem,
-  // fluttering with time.
   const flutter = Math.sin(state.time * 6) * 2.5;
-  ctx.fillStyle = HERO.cape;
+
+  ctx.save(); // the 2x figure scale: everything below is drawn in design space
+  ctx.scale(S, S);
+  // ---- Cape: deep blue, flaring behind her, with a lit inner panel and a
+  // gold rim-light edge catching the moon.
+  const capeGrad = ctx.createLinearGradient(0, -10, 0, 20);
+  capeGrad.addColorStop(0, '#3b82f6');
+  capeGrad.addColorStop(0.5, HERO.cape);
+  capeGrad.addColorStop(1, '#172554');
+  ctx.fillStyle = capeGrad;
   ctx.beginPath();
   ctx.moveTo(-9, -8);
   ctx.quadraticCurveTo(-17, 2, -13 + flutter, 15);
@@ -762,14 +826,28 @@ function drawKeeper(ctx, state) {
   ctx.quadraticCurveTo(17, 2, 9, -8);
   ctx.closePath();
   ctx.fill();
+  // Rim light: a warm gold edge along the cape's lit side.
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(9, -8);
+  ctx.quadraticCurveTo(17, 2, 13 + flutter, 15);
+  ctx.stroke();
+  // Gold-trimmed hem.
   ctx.strokeStyle = HERO.gold;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(-13 + flutter, 15);
   ctx.quadraticCurveTo(0, 19, 13 + flutter, 15);
   ctx.stroke();
-  // The robe: deep royal blue with a gold belt.
-  ctx.fillStyle = HERO.robe;
+
+  // ---- Robe: royal blue with a vertical light fall, fold shadows, a gold
+  // belt with a gem clasp, and a gold hem.
+  const robeGrad = ctx.createLinearGradient(0, -10, 0, 14);
+  robeGrad.addColorStop(0, '#4338ca');
+  robeGrad.addColorStop(0.55, HERO.robe);
+  robeGrad.addColorStop(1, HERO.robeDark);
+  ctx.fillStyle = robeGrad;
   ctx.beginPath();
   ctx.moveTo(-9, -8);
   ctx.lineTo(9, -8);
@@ -777,19 +855,62 @@ function drawKeeper(ctx, state) {
   ctx.lineTo(-12, 12);
   ctx.closePath();
   ctx.fill();
+  // Folds: soft dark curves running down the robe.
+  ctx.strokeStyle = 'rgba(30, 27, 75, 0.65)';
+  ctx.lineWidth = 1.4;
+  for (const fx0 of [-5, 0, 5]) {
+    ctx.beginPath();
+    ctx.moveTo(fx0, -6);
+    ctx.quadraticCurveTo(fx0 + 1.5, 3, fx0 - 1, 11);
+    ctx.stroke();
+  }
+  // Gold belt with a gem clasp, and a gold hem.
   ctx.strokeStyle = HERO.gold;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(-11, 4);
   ctx.lineTo(11, 4);
   ctx.stroke();
-  // Flowing silver-violet hair: a mass behind the head and two strands
-  // falling to the shoulders.
-  ctx.fillStyle = HERO.hair;
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath();
+  ctx.arc(0, 4, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-11.5, 11);
+  ctx.lineTo(11.5, 11);
+  ctx.stroke();
+
+  // ---- Hair: a big mass with a radial light fall — dark violet at the
+  // edges, silver-violet in the middle, a near-white shine at the crown —
+  // plus distinct strands and two side locks.
+  const hairGrad = ctx.createRadialGradient(-3, -14, 2, 0, -9, 13);
+  hairGrad.addColorStop(0, '#ede9fe');
+  hairGrad.addColorStop(0.45, HERO.hair);
+  hairGrad.addColorStop(1, '#6d28d9');
+  ctx.fillStyle = hairGrad;
   ctx.beginPath();
   ctx.arc(0, -9, 11.5, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = HERO.hairDark;
+  // Shine strands: pale curves over the crown.
+  ctx.strokeStyle = 'rgba(237, 233, 254, 0.9)';
+  ctx.lineWidth = 1.3;
+  for (const [sx, sy, cx, cy, ex, ey] of [
+    [-6, -16, -2, -19, 3, -17],
+    [-8, -12, -4, -16, 1, -14],
+    [2, -18, 6, -15, 8, -11],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(cx, cy, ex, ey);
+    ctx.stroke();
+  }
+  // Side locks: darker violet, falling to the shoulders, fluttering.
+  const lockGrad = ctx.createLinearGradient(0, -12, 0, 9);
+  lockGrad.addColorStop(0, HERO.hair);
+  lockGrad.addColorStop(1, HERO.hairDark);
+  ctx.fillStyle = lockGrad;
   for (const s of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(s * 9, -12);
@@ -798,32 +919,65 @@ function drawKeeper(ctx, state) {
     ctx.quadraticCurveTo(s * 9, -2, s * 6, -12);
     ctx.closePath();
     ctx.fill();
+    // A pale rim on the lock's outer edge: the moon catches the hair.
+    ctx.strokeStyle = 'rgba(237, 233, 254, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(s * 9, -12);
+    ctx.quadraticCurveTo(s * 15, -2, s * 11 + flutter * 0.4, 8);
+    ctx.stroke();
   }
-  // The face: warm skin, offset a touch toward the aim.
-  ctx.fillStyle = HERO.skin;
+
+  // ---- Face: warm skin with a radial light fall, shaded softly under the
+  // fringe, offset a touch toward the aim.
+  const faceX = fx * 2;
+  const faceY = -9 + fy * 2;
+  const skinGrad = ctx.createRadialGradient(faceX - 2, faceY - 3, 1, faceX, faceY, 9);
+  skinGrad.addColorStop(0, '#ffedd5');
+  skinGrad.addColorStop(0.7, HERO.skin);
+  skinGrad.addColorStop(1, '#e8b07e');
+  ctx.fillStyle = skinGrad;
   ctx.beginPath();
-  ctx.arc(fx * 2, -9 + fy * 2, 8, 0, Math.PI * 2);
+  ctx.arc(faceX, faceY, 8, 0, Math.PI * 2);
   ctx.fill();
-  // Fringe across the forehead.
-  ctx.fillStyle = HERO.hair;
+  // Soft shadow under the fringe.
+  ctx.fillStyle = 'rgba(139, 92, 246, 0.28)';
   ctx.beginPath();
-  ctx.arc(fx * 2, -11 + fy * 2, 8, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.arc(faceX, faceY - 4, 7.5, Math.PI * 1.1, Math.PI * 1.9);
   ctx.closePath();
   ctx.fill();
-  // Big anime eyes: white, violet iris, dark pupil, bright highlight,
-  // lash flicks — the face that sells the character at a glance.
-  const eyeY = -9 + fy * 2;
-  const eyeX = fx * 2;
+  // Fringe across the forehead, scalloped so it reads as hair, not a cap.
+  ctx.fillStyle = HERO.hair;
+  ctx.beginPath();
+  ctx.arc(faceX, faceY - 2, 8, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = HERO.hair;
+  for (const s of [-1, 0, 1]) {
+    ctx.beginPath();
+    ctx.arc(faceX + s * 4.5, faceY - 6.5, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Big anime eyes: white, a violet iris shaded dark at the rim and bright
+  // at the core, a dark pupil, two white highlights, a thick upper lash
+  // line with flicks, and thin arched brows above. The eyes sit side by side
+  // in screen space — a front-facing portrait — so they never stack
+  // vertically when she aims sideways.
+  const eyeY = faceY;
   for (const s of [-1, 1]) {
-    const ex = eyeX + px * s * 3.4;
-    const ey = eyeY + py * s * 3.4;
+    const ex = faceX + s * 3.4;
+    const ey = eyeY;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.ellipse(ex, ey, 2.4, 3.4, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey, 2.6, 3.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = HERO.eye;
+    const irisGrad = ctx.createRadialGradient(ex, ey + 0.4, 0.3, ex, ey + 0.4, 1.8);
+    irisGrad.addColorStop(0, '#c4b5fd');
+    irisGrad.addColorStop(0.6, HERO.eye);
+    irisGrad.addColorStop(1, '#4c1d95');
+    ctx.fillStyle = irisGrad;
     ctx.beginPath();
-    ctx.arc(ex, ey + 0.4, 1.9, 0, Math.PI * 2);
+    ctx.arc(ex, ey + 0.4, 1.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#1e1b4b';
     ctx.beginPath();
@@ -831,23 +985,61 @@ function drawKeeper(ctx, state) {
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(ex - 0.7, ey - 1, 0.7, 0, Math.PI * 2);
+    ctx.arc(ex - 0.7, ey - 1.1, 0.7, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#1e1b4b';
-    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(ex + px * s * 1.8, ey - 2.6);
-    ctx.lineTo(ex + px * s * 3.2, ey - 4);
+    ctx.arc(ex + 0.6, ey + 1, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    // Upper lash line, thick and dark, with a flick at the outer corner.
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(ex, ey, 2.8, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ex + s * 1.8, ey - 2.8);
+    ctx.lineTo(ex + s * 3.4, ey - 4.4);
+    ctx.stroke();
+    // Arched brow.
+    ctx.strokeStyle = '#6d28d9';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(ex - 2.4, ey - 5.2);
+    ctx.quadraticCurveTo(ex, ey - 6.4, ex + 2.4, ey - 5.2);
     ctx.stroke();
   }
-  // Blush.
-  ctx.fillStyle = 'rgba(244, 114, 182, 0.6)';
+  // A tiny nose and mouth, so the close-up reads as a face.
+  ctx.strokeStyle = 'rgba(180, 120, 70, 0.8)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(eyeX - px * 5.5, eyeY + 3.5, 1.4, 0, Math.PI * 2);
-  ctx.arc(eyeX + px * 5.5, eyeY + 3.5, 1.4, 0, Math.PI * 2);
-  ctx.fill();
-  // The golden circlet with a rose gem.
-  ctx.strokeStyle = HERO.gold;
+  ctx.moveTo(faceX + fx * 1.5, faceY + 2.5);
+  ctx.quadraticCurveTo(faceX + fx * 2.5, faceY + 4, faceX + fx * 1.2, faceY + 4.6);
+  ctx.stroke();
+  ctx.strokeStyle = '#be185d';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(faceX - 2.1, faceY + 6.4);
+  ctx.quadraticCurveTo(faceX, faceY + 7.4, faceX + 2.1, faceY + 6.4);
+  ctx.stroke();
+  // Blush, soft and round.
+  for (const s of [-1, 1]) {
+    const blushGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.8);
+    blushGrad.addColorStop(0, 'rgba(244, 114, 182, 0.75)');
+    blushGrad.addColorStop(1, 'rgba(244, 114, 182, 0)');
+    ctx.save();
+    ctx.translate(faceX + s * 5.5, faceY + 3.5);
+    ctx.fillStyle = blushGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  // The golden circlet with a rose gem, faceted so it catches the light.
+  const circletGrad = ctx.createLinearGradient(-9, -19, 9, -10);
+  circletGrad.addColorStop(0, '#fde68a');
+  circletGrad.addColorStop(0.5, HERO.gold);
+  circletGrad.addColorStop(1, HERO.goldDeep);
+  ctx.strokeStyle = circletGrad;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, -10, 9, Math.PI * 1.15, Math.PI * 1.85);
@@ -856,14 +1048,26 @@ function drawKeeper(ctx, state) {
   ctx.translate(0, -19);
   ctx.rotate(Math.PI / 4);
   ctx.fillStyle = '#f43f5e';
-  ctx.fillRect(-2, -2, 4, 4);
+  ctx.fillRect(-2.2, -2.2, 4.4, 4.4);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.beginPath();
+  ctx.moveTo(-2.2, -2.2);
+  ctx.lineTo(0, -2.2);
+  ctx.lineTo(-2.2, 0);
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
-  // The ornate golden bow: an arc ahead, drawn toward the aim, with curled
-  // tips and a taut string. While standing still the bow is drawn: a nocked
-  // arrow glows at the string.
+
+  // The ornate golden bow: a shaded golden arc ahead, drawn toward the aim,
+  // with curled tips and a taut glowing string. While standing still the bow
+  // is drawn: a nocked arrow glows at the string.
   ctx.save();
   ctx.rotate(k.facing);
-  ctx.strokeStyle = HERO.gold;
+  const bowGrad = ctx.createLinearGradient(0, -14, 0, 14);
+  bowGrad.addColorStop(0, '#fef3c7');
+  bowGrad.addColorStop(0.5, HERO.gold);
+  bowGrad.addColorStop(1, HERO.goldDeep);
+  ctx.strokeStyle = bowGrad;
   ctx.lineWidth = 3.5;
   ctx.beginPath();
   ctx.arc(11, 0, 13, -Math.PI * 0.55, Math.PI * 0.55);
@@ -876,7 +1080,7 @@ function drawKeeper(ctx, state) {
     ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(11 + Math.cos(-Math.PI * 0.55) * 13, Math.sin(-Math.PI * 0.55) * 13);
@@ -896,16 +1100,20 @@ function drawKeeper(ctx, state) {
     ctx.restore();
   }
   ctx.restore();
-  // A shield, when the Aegis is up, rings Aria in green.
+  ctx.restore(); // end of the 2x figure scale
+
+  // A shield, when the Aegis is up, rings Aria in green — drawn in world
+  // space, sized to her new visible figure.
   if (k.shield) {
     ctx.strokeStyle = `rgba(74, 222, 128, ${0.7 + 0.3 * Math.sin(state.time * 6)})`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, k.radius + 7, 0, Math.PI * 2);
+    ctx.arc(k.x, k.y, 46, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.restore();
-  // While standing still the bow is live: a short aim tick toward the target.
+  ctx.restore(); // end of the translate/alpha save
+  // While standing still the bow is live: a short aim tick toward the target,
+  // starting past the bow's tip.
   if (state.stationary && state.nearestThreat && state.screen === 'play') {
     const a = Math.atan2(state.nearestThreat.y - k.y, state.nearestThreat.x - k.x);
     ctx.save();
@@ -913,8 +1121,8 @@ function drawKeeper(ctx, state) {
     ctx.lineWidth = 2;
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.moveTo(k.x + Math.cos(a) * 24, k.y + Math.sin(a) * 24);
-    ctx.lineTo(k.x + Math.cos(a) * 46, k.y + Math.sin(a) * 46);
+    ctx.moveTo(k.x + Math.cos(a) * 50, k.y + Math.sin(a) * 50);
+    ctx.lineTo(k.x + Math.cos(a) * 70, k.y + Math.sin(a) * 70);
     ctx.stroke();
     ctx.restore();
   }

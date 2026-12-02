@@ -8,7 +8,9 @@ Keep the light burning. Burn the dark back — with a bow.
 
 You are **Aria, the Royal Archer** — silver-violet hair, a golden circlet,
 a deep-blue robe with gold trim, and an ornate golden bow — sworn archer of
-the last lighthouse. Driftshades crawl in from the dark — some hunt the
+the last lighthouse. She is drawn large and shaded volumetrically — layered
+gradients, rim light, a drop shadow — a 3D look from plain 2D canvas, with
+detailed anime eyes, hair strands and a glowing nocked arrow. Driftshades crawl in from the dark — some hunt the
 lighthouse, some hunt **you**. Move to dodge, stand still and your bow fires
 on its own, clear the wave, then pick **1 of 3 upgrades**: multishot, fire
 arrows, frost arrows, deadly crits, swift boots, and more. Kills close to the
