@@ -1,100 +1,114 @@
-// Beaconkeeper — every sound is synthesized live with WebAudio. No audio files,
-// no network, nothing to load. The beam hums while it fires; kills chirp higher
-// as the combo climbs; a flare booms; the lighthouse bell tolls on a hit.
+// Beaconkeeper II: Stormlight — all sound is synthesized with WebAudio, no
+// audio files. Short blips for shots and kills, a rising blip as the combo
+// climbs, a chime for the upgrade choice, and a boom for the flare. Silent
+// until the player first interacts, so browsers never block it.
 export function createAudio() {
-  const audio = {
-    ctx: null,
-    master: null,
-    beamOsc: null,
-    beamGain: null,
-    muted: false,
-    ensure() {
-      if (this.ctx) {
-        if (this.ctx.state === 'suspended') void this.ctx.resume();
-        return;
-      }
-      const Ctor = window.AudioContext || window.webkitAudioContext;
-      if (!Ctor) return;
-      this.ctx = new Ctor();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.5;
-      this.master.connect(this.ctx.destination);
-      // The beam's continuous hum: a quiet sawtooth whose gain follows firing.
-      this.beamOsc = this.ctx.createOscillator();
-      this.beamOsc.type = 'sawtooth';
-      this.beamOsc.frequency.value = 58;
-      this.beamGain = this.ctx.createGain();
-      this.beamGain.gain.value = 0;
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 420;
-      this.beamOsc.connect(filter);
-      filter.connect(this.beamGain);
-      this.beamGain.connect(this.master);
-      this.beamOsc.start();
-    },
-    setBeam(on, heat) {
-      if (!this.ctx || !this.beamGain) return;
-      const target = on && !this.muted ? 0.05 + heat * 0.0004 : 0;
-      this.beamGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
-      if (this.beamOsc) this.beamOsc.frequency.setTargetAtTime(58 + heat * 0.5, this.ctx.currentTime, 0.05);
-    },
-    toggleMute() {
-      this.muted = !this.muted;
-      if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
-      return this.muted;
-    },
-    blip(freq, dur, type, vol, slideTo) {
-      if (!this.ctx || this.muted) return;
-      const t = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, t);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
-      gain.gain.setValueAtTime(vol, t);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      osc.connect(gain);
-      gain.connect(this.master);
-      osc.start(t);
-      osc.stop(t + dur + 0.02);
+  let ctx = null;
+  let master = null;
+  let muted = false;
+
+  function ensure() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume();
+      return;
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.35;
+      master.connect(ctx.destination);
+    } catch {
+      ctx = null;
+    }
+  }
+
+  function blip(freq, dur, type, vol, slideTo) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || 'square';
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    gain.gain.setValueAtTime(vol || 0.12, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  function noise(dur, vol, low) {
+    if (!ctx || muted) return;
+    const t = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = low || 900;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    src.start(t);
+  }
+
+  return {
+    ensure,
+    start() {
+      ensure();
+      blip(392, 0.12, 'triangle', 0.14);
+      setTimeout(() => blip(523, 0.14, 'triangle', 0.14), 90);
     },
     kill(combo) {
-      // Pitch climbs with the combo: the reward is audible.
-      const step = Math.min(combo, 24);
-      this.blip(420 * Math.pow(1.059, step), 0.14, 'triangle', 0.22, 840 * Math.pow(1.059, step));
+      // The blip climbs with the combo: a chain sounds like a climb.
+      blip(440 + Math.min(combo, 12) * 36, 0.09, 'square', 0.1, 660 + Math.min(combo, 12) * 36);
     },
     wisp() {
-      this.blip(1180, 0.22, 'sine', 0.2, 1760);
-      this.blip(1560, 0.3, 'sine', 0.12, 2340);
+      blip(880, 0.16, 'sine', 0.16, 1760);
+    },
+    pickup() {
+      blip(659, 0.1, 'triangle', 0.14);
+      setTimeout(() => blip(988, 0.14, 'triangle', 0.14), 70);
     },
     flare() {
-      this.blip(180, 0.5, 'sine', 0.5, 42);
-      this.blip(90, 0.4, 'square', 0.18, 36);
+      noise(0.5, 0.3, 700);
+      blip(120, 0.4, 'sine', 0.22, 40);
     },
     hit() {
-      // The lighthouse bell: a low toll when a shade gets through.
-      this.blip(196, 0.7, 'sine', 0.4, 130);
-      this.blip(392, 0.5, 'sine', 0.16, 260);
-    },
-    overheat() {
-      this.blip(320, 0.18, 'square', 0.14, 180);
+      noise(0.3, 0.25, 500);
+      blip(160, 0.3, 'sawtooth', 0.16, 60);
     },
     waveClear() {
-      [523, 659, 784, 1047].forEach((f, i) => {
-        setTimeout(() => this.blip(f, 0.28, 'triangle', 0.18), i * 90);
-      });
+      blip(523, 0.12, 'triangle', 0.14);
+      setTimeout(() => blip(659, 0.12, 'triangle', 0.14), 100);
+      setTimeout(() => blip(784, 0.2, 'triangle', 0.14), 200);
+    },
+    shoot() {
+      // A short bow twang: quiet, so a fast volley never gets loud.
+      blip(740, 0.06, 'triangle', 0.05, 320);
+    },
+    upgrade() {
+      blip(523, 0.12, 'triangle', 0.14);
+      setTimeout(() => blip(659, 0.12, 'triangle', 0.14), 90);
+      setTimeout(() => blip(784, 0.18, 'triangle', 0.14), 180);
     },
     gameOver() {
-      [392, 330, 262, 196].forEach((f, i) => {
-        setTimeout(() => this.blip(f, 0.5, 'triangle', 0.2, f * 0.94), i * 220);
-      });
+      blip(392, 0.25, 'triangle', 0.14, 370);
+      setTimeout(() => blip(311, 0.25, 'triangle', 0.14, 294), 220);
+      setTimeout(() => blip(233, 0.5, 'triangle', 0.14, 220), 440);
     },
-    start() {
-      [262, 392, 523].forEach((f, i) => {
-        setTimeout(() => this.blip(f, 0.16, 'triangle', 0.16), i * 80);
-      });
+    toggleMute() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.35;
+      return muted;
     },
   };
-  return audio;
 }

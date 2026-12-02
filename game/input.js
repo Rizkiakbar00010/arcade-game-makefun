@@ -1,93 +1,95 @@
-// Beaconkeeper — keyboard and mouse input. The beam aims at the mouse the same
-// frame it moves; arrow keys aim too, Space (or right click) fires a flare,
-// P pauses, M mutes, R restarts, Enter starts. Nothing here touches game rules.
-import { LIGHTHOUSE, VIEW } from './config.js';
+// Beaconkeeper II: Stormlight — keyboard, mouse and touch. The keeper moves
+// with WASD or the arrow keys, or by dragging anywhere on the field (mouse or
+// touch): the keeper chases the drag point. Space fires a flare, 1/2/3 pick an
+// upgrade card, P pauses, M mutes, R restarts, Enter starts. Pressed keys are
+// queued and taken once per step, so a tap is never lost between frames.
+import { VIEW } from './config.js';
 
 export function createInput(canvas) {
   const input = {
-    mouseX: VIEW.width / 2,
-    mouseY: 60,
-    mouseDown: false,
-    firing: false,
-    aimAngle: -Math.PI / 2,
+    keyUp: false,
+    keyDown: false,
     keyLeft: false,
     keyRight: false,
-    pressed: new Set(), // keys pressed since last read, consumed by the game
-    canvasX: 0,
-    canvasY: 0,
-    scale: 1,
+    dragging: false,
+    dragX: 0,
+    dragY: 0,
+    mouseDown: false,
+    pressed: new Set(),
+    lastClick: null, // { x, y } in canvas pixels, consumed by takeClick()
+    takePressed() {
+      const out = new Set(input.pressed);
+      input.pressed.clear();
+      return out;
+    },
+    takeClick() {
+      const click = input.lastClick;
+      input.lastClick = null;
+      return click;
+    },
   };
 
-  function updateTransform() {
+  function canvasPoint(event) {
     const rect = canvas.getBoundingClientRect();
-    input.scale = VIEW.width / rect.width;
-    input.canvasX = rect.left;
-    input.canvasY = rect.top;
-  }
-  updateTransform();
-  window.addEventListener('resize', updateTransform);
-
-  function pointFromEvent(event) {
-    updateTransform();
     return {
-      x: (event.clientX - input.canvasX) * input.scale,
-      y: (event.clientY - input.canvasY) * input.scale,
+      x: ((event.clientX - rect.left) / rect.width) * VIEW.width,
+      y: ((event.clientY - rect.top) / rect.height) * VIEW.height,
     };
   }
 
-  function aimAt(x, y) {
-    input.mouseX = x;
-    input.mouseY = y;
-    input.aimAngle = Math.atan2(y - LIGHTHOUSE.y, x - LIGHTHOUSE.x);
-  }
-
-  canvas.addEventListener('mousemove', (event) => {
-    const p = pointFromEvent(event);
-    aimAt(p.x, p.y);
-  });
-  canvas.addEventListener('mousedown', (event) => {
-    if (event.button === 0) {
-      input.mouseDown = true;
-      input.firing = true;
+  // Pointer events cover mouse and touch with one set of handlers.
+  canvas.addEventListener('pointerdown', (event) => {
+    const p = canvasPoint(event);
+    input.mouseDown = true;
+    input.lastClick = p;
+    if (event.button === 2) {
+      input.pressed.add('flare'); // right-click is a second way to flare
+      return;
     }
-    if (event.button === 2) input.pressed.add('flare');
-    const p = pointFromEvent(event);
-    aimAt(p.x, p.y);
+    input.dragging = true;
+    input.dragX = p.x;
+    input.dragY = p.y;
+    event.preventDefault();
   });
-  window.addEventListener('mouseup', (event) => {
-    if (event.button === 0) {
-      input.mouseDown = false;
-      input.firing = false;
-    }
+  canvas.addEventListener('pointermove', (event) => {
+    if (!input.dragging) return;
+    const p = canvasPoint(event);
+    input.dragX = p.x;
+    input.dragY = p.y;
   });
+  window.addEventListener('pointerup', () => {
+    input.dragging = false;
+    input.mouseDown = false;
+  });
+  window.addEventListener('pointercancel', () => {
+    input.dragging = false;
+    input.mouseDown = false;
+  });
+  // No context menu on right-click: it is a second way to fire a flare.
   canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 
   window.addEventListener('keydown', (event) => {
     if (event.repeat) return;
-    const key = event.key.toLowerCase();
-    if (key === 'arrowleft' || key === 'a') input.keyLeft = true;
-    if (key === 'arrowright' || key === 'd') input.keyRight = true;
-    if (key === ' ') {
+    if (event.code === 'ArrowUp' || event.code === 'KeyW') input.keyUp = true;
+    else if (event.code === 'ArrowDown' || event.code === 'KeyS') input.keyDown = true;
+    else if (event.code === 'ArrowLeft' || event.code === 'KeyA') input.keyLeft = true;
+    else if (event.code === 'ArrowRight' || event.code === 'KeyD') input.keyRight = true;
+    else if (event.code === 'Space') {
       input.pressed.add('flare');
       event.preventDefault();
-    }
-    if (key === 'enter') input.pressed.add('start');
-    if (key === 'r') input.pressed.add('restart');
-    if (key === 'p' || key === 'escape') input.pressed.add('pause');
-    if (key === 'm') input.pressed.add('mute');
-    if (key === 'arrowup' || key === 'arrowdown') event.preventDefault();
+    } else if (event.code === 'Enter') input.pressed.add('start');
+    else if (event.code === 'KeyP' || event.code === 'Escape') input.pressed.add('pause');
+    else if (event.code === 'KeyM') input.pressed.add('mute');
+    else if (event.code === 'KeyR') input.pressed.add('restart');
+    else if (event.code === 'Digit1' || event.code === 'Numpad1') input.pressed.add('choice1');
+    else if (event.code === 'Digit2' || event.code === 'Numpad2') input.pressed.add('choice2');
+    else if (event.code === 'Digit3' || event.code === 'Numpad3') input.pressed.add('choice3');
   });
   window.addEventListener('keyup', (event) => {
-    const key = event.key.toLowerCase();
-    if (key === 'arrowleft' || key === 'a') input.keyLeft = false;
-    if (key === 'arrowright' || key === 'd') input.keyRight = false;
+    if (event.code === 'ArrowUp' || event.code === 'KeyW') input.keyUp = false;
+    else if (event.code === 'ArrowDown' || event.code === 'KeyS') input.keyDown = false;
+    else if (event.code === 'ArrowLeft' || event.code === 'KeyA') input.keyLeft = false;
+    else if (event.code === 'ArrowRight' || event.code === 'KeyD') input.keyRight = false;
   });
-
-  // The game calls this once per frame; it returns and clears pressed keys.
-  input.takePressed = function takePressed() {
-    const out = input.pressed;
-    input.pressed = new Set();
-    return out;
-  };
   return input;
 }
