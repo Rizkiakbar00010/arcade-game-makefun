@@ -4,6 +4,23 @@
 // judge sees, so nothing is ever squashed or cropped in a frame.
 export const VIEW = { width: 1280, height: 480 };
 export const LIGHTHOUSE = { x: 640, y: 240, radius: 40, safeRadius: 62 };
+// The hero: Aria, the Royal Archer — an original anime royal: silver-violet
+// hair, a golden circlet, a deep-blue robe with gold trim, and an ornate
+// golden bow. She is the last light's sworn archer; every visual choice
+// below exists so she reads instantly against the dark sea.
+export const HERO = {
+  name: 'Aria',
+  title: 'the Royal Archer',
+  hair: '#c4b5fd', // silver-violet
+  hairDark: '#8b5cf6',
+  skin: '#ffe0bd',
+  eye: '#7c3aed', // violet anime eyes
+  robe: '#312e81', // deep royal blue
+  robeDark: '#1e1b4b',
+  cape: '#1e3a8a',
+  gold: '#fbbf24',
+  goldDeep: '#d97706',
+};
 // The keeper: a walking archer. Archero's rule — the bow only fires while
 // you stand still, so every step is a trade: move to dodge, stop to shoot.
 export const KEEPER = {
@@ -35,21 +52,24 @@ export const SCORE = {
 };
 export const DANGER_RING = 170; // a shade inside this ring is an emergency
 // Shape-coded enemies: each type is a different shape AND colour, so the
-// threat reads at a glance even in a small screenshot.
+// threat reads at a glance even in a small screenshot. Each one is also a
+// little character — a shadow imp, a dark knight, an armored golem — so the
+// field feels like a royal court's cursed menagerie, not plain geometry.
+// Colours are deep and saturated on purpose: they must pop against the sea.
 export const SHADE_TYPES = {
-  drifter: { radius: 18, speed: 26, hp: 1, score: 1.0, shape: 'blob', body: '#a78bfa', eye: '#f5f3ff', glow: '#8b5cf6' },
-  darter: { radius: 13, speed: 62, hp: 1, score: 1.2, shape: 'tri', body: '#2dd4bf', eye: '#ccfbf1', glow: '#14b8a6' },
-  splitter: { radius: 22, speed: 21, hp: 1, score: 1.5, shape: 'hex', body: '#fb923c', eye: '#ffedd5', glow: '#f97316' },
-  shard: { radius: 10, speed: 52, hp: 1, score: 0.8, shape: 'diamond', body: '#fb7185', eye: '#fff1f2', glow: '#f43f5e' },
-  hulk: { radius: 30, speed: 15, hp: 3, score: 2.5, shape: 'square', body: '#f43f5e', eye: '#ffe4e6', glow: '#e11d48' },
-  stalker: { radius: 16, speed: 18, hp: 2, score: 2.0, shape: 'star', body: '#e879f9', eye: '#fdf4ff', glow: '#d946ef' },
-  spitter: { radius: 15, speed: 24, hp: 2, score: 2.0, shape: 'pentagon', body: '#84cc16', eye: '#f7fee7', glow: '#65a30d' },
-  wisp: { radius: 13, speed: 88, hp: 1, score: 3.0, shape: 'star', body: '#facc15', eye: '#fefce8', glow: '#fde047' },
+  drifter: { radius: 18, speed: 26, hp: 1, score: 1.0, shape: 'blob', body: '#7c3aed', eye: '#f5f3ff', glow: '#8b5cf6', persona: 'Shadow Blob' },
+  darter: { radius: 13, speed: 62, hp: 1, score: 1.2, shape: 'tri', body: '#059669', eye: '#d1fae5', glow: '#10b981', persona: 'Shadow Imp' },
+  splitter: { radius: 22, speed: 21, hp: 1, score: 1.5, shape: 'hex', body: '#ea580c', eye: '#ffedd5', glow: '#f97316', persona: 'Dark Knight' },
+  shard: { radius: 10, speed: 52, hp: 1, score: 0.8, shape: 'diamond', body: '#e11d48', eye: '#fff1f2', glow: '#f43f5e', persona: 'Cursed Shard' },
+  hulk: { radius: 30, speed: 15, hp: 3, score: 2.5, shape: 'square', body: '#dc2626', eye: '#fee2e2', glow: '#ef4444', persona: 'Armored Golem' },
+  stalker: { radius: 16, speed: 18, hp: 2, score: 2.0, shape: 'star', body: '#c026d3', eye: '#fae8ff', glow: '#d946ef', persona: 'Cursed Wisp' },
+  spitter: { radius: 15, speed: 24, hp: 2, score: 2.0, shape: 'pentagon', body: '#65a30d', eye: '#f7fee7', glow: '#84cc16', persona: 'Venom Spitter' },
+  wisp: { radius: 13, speed: 88, hp: 1, score: 3.0, shape: 'star', body: '#eab308', eye: '#fefce8', glow: '#facc15', persona: 'Golden Wisp' },
   // Bosses: bigger shapes, their own colours, and a score value that pays
   // like the fight they are. They are spawned by the wave director, never by
   // pickType, so they never appear as random shades.
-  miniboss: { radius: 46, speed: 26, hp: 60, score: 25, shape: 'hex', body: '#f59e0b', eye: '#fffbeb', glow: '#fbbf24' },
-  boss: { radius: 70, speed: 20, hp: 650, score: 100, shape: 'blob', body: '#7c3aed', eye: '#f5f3ff', glow: '#a855f7' },
+  miniboss: { radius: 46, speed: 26, hp: 60, score: 25, shape: 'hex', body: '#f59e0b', eye: '#fffbeb', glow: '#fbbf24', persona: 'The Dark Queen' },
+  boss: { radius: 70, speed: 20, hp: 650, score: 100, shape: 'blob', body: '#7c3aed', eye: '#f5f3ff', glow: '#a855f7', persona: 'The Storm King' },
 };
 // Which shades hunt the keeper instead of the lighthouse: stalkers and
 // spitters always do; darters sometimes; the rest rarely.
@@ -88,7 +108,7 @@ export function waveScale(wave) {
  * boss is a real fight, and the rewards scale too. */
 export const BOSS = {
   mini: {
-    type: 'miniboss', radius: 46, hpBase: 30, hpPerWave: 3,
+    type: 'miniboss', name: 'THE DARK QUEEN', radius: 46, hpBase: 30, hpPerWave: 3,
     speed: 26, damage: 2, score: 25,
     burstEvery: 3.0, burstCount: 8, burstSpeed: 110,
     summonEvery: 7.0, summonCount: 2,

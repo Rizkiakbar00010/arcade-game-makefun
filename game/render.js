@@ -1,11 +1,14 @@
-// Beaconkeeper II: Stormlight — everything the player sees: the dusk sea, the
-// lighthouse, the keeper and his bow, arrows in flight, enemy bolts, the
-// between-wave upgrade choice, shape-coded shades, bosses with health bars,
-// pickups, particles, shockwaves, rain in a storm surge, and the HUD (score
-// top centre, wave top left, lantern lives top right, keeper hearts and
-// flares at the bottom). The canvas is drawn fresh every frame; nothing is
-// pre-rendered.
-import { BOSS, DANGER_RING, FLARE, LIGHTHOUSE, PICKUP_TYPES, SHADE_TYPES, VIEW } from './config.js';
+// Beaconkeeper II: Stormlight — everything the player sees: the royal dusk
+// sea, the lighthouse, Aria the Royal Archer and her golden bow, arrows in
+// flight, enemy bolts, the between-wave upgrade choice, shape-coded shades
+// with personalities (imps, dark knights, golems, wisps), bosses with health
+// bars (the Dark Queen, the Storm King), pickups, particles, shockwaves,
+// rain in a storm surge, and the HUD (score top centre, wave top left,
+// lantern lives top right, Aria's hearts and flares at the bottom). Royal
+// display type throughout: bold serif with gold gradients, dark outlines and
+// drop shadows, drawn with system fonts only — no network request is ever
+// made. The canvas is drawn fresh every frame; nothing is pre-rendered.
+import { BOSS, DANGER_RING, FLARE, HERO, LIGHTHOUSE, PICKUP_TYPES, SHADE_TYPES, VIEW } from './config.js';
 import { upgradesSummary } from './upgrades.js';
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -18,30 +21,176 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+// Royal display type: a bold serif face with a dark outline, a drop shadow
+// and (usually) a gold gradient fill, so titles, banners and the score read
+// like a storybook cover. No web font is ever fetched — Georgia is a system
+// serif on every desktop, and the outline + shadow carry the look.
+const DISPLAY_FONT = 'Georgia, "Times New Roman", serif';
+
+function goldGradient(ctx, y0, y1) {
+  const g = ctx.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, '#fef9c3');
+  g.addColorStop(0.5, '#fbbf24');
+  g.addColorStop(1, '#d97706');
+  return g;
+}
+
+function displayText(ctx, text, x, y, font, fill, align = 'center', outline = 'rgba(2, 6, 23, 0.92)', lineWidth = 6) {
+  ctx.save();
+  ctx.font = font;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  try { ctx.letterSpacing = '2px'; } catch { /* older canvas: no tracking */ }
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = outline;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+/** Aria's face as a medallion portrait: silver-violet hair, golden circlet
+ * with a gem, big violet anime eyes. Drawn front-on at (x, y) with radius r;
+ * used in the HUD, the upgrade screen, the title and the game-over screen,
+ * so the hero is a face the player recognises, not just a dot. */
+function drawHeroPortrait(ctx, x, y, r) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Medallion ground: deep royal purple, so the pale hair pops.
+  ctx.fillStyle = '#2e1065';
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.clip();
+  // Flowing silver-violet hair, wider than the face.
+  ctx.fillStyle = HERO.hair;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.08, r * 0.82, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = HERO.hairDark;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.8, -r * 0.1);
+  ctx.quadraticCurveTo(-r * 0.95, r * 0.7, -r * 0.55, r * 0.95);
+  ctx.lineTo(-r * 0.2, r * 0.95);
+  ctx.quadraticCurveTo(-r * 0.45, r * 0.35, -r * 0.5, -r * 0.05);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(r * 0.8, -r * 0.1);
+  ctx.quadraticCurveTo(r * 0.95, r * 0.7, r * 0.55, r * 0.95);
+  ctx.lineTo(r * 0.2, r * 0.95);
+  ctx.quadraticCurveTo(r * 0.45, r * 0.35, r * 0.5, -r * 0.05);
+  ctx.closePath();
+  ctx.fill();
+  // Face.
+  ctx.fillStyle = HERO.skin;
+  ctx.beginPath();
+  ctx.arc(0, r * 0.08, r * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  // Fringe across the forehead.
+  ctx.fillStyle = HERO.hair;
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.22, r * 0.52, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.closePath();
+  ctx.fill();
+  // Big anime eyes: white, violet iris, dark pupil, bright highlight.
+  const eyeY = r * 0.1;
+  const eyeDX = r * 0.24;
+  for (const s of [-1, 1]) {
+    const ex = s * eyeDX;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(ex, eyeY, r * 0.13, r * 0.19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = HERO.eye;
+    ctx.beginPath();
+    ctx.arc(ex, eyeY + r * 0.02, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath();
+    ctx.arc(ex, eyeY + r * 0.02, r * 0.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ex - r * 0.03, eyeY - r * 0.05, r * 0.035, 0, Math.PI * 2);
+    ctx.fill();
+    // Lash flick at the outer corner.
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = Math.max(1, r * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(ex + s * r * 0.1, eyeY - r * 0.14);
+    ctx.lineTo(ex + s * r * 0.2, eyeY - r * 0.22);
+    ctx.stroke();
+  }
+  // Blush.
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.55)';
+  ctx.beginPath();
+  ctx.arc(-r * 0.34, r * 0.32, r * 0.07, 0, Math.PI * 2);
+  ctx.arc(r * 0.34, r * 0.32, r * 0.07, 0, Math.PI * 2);
+  ctx.fill();
+  // Golden circlet with a rose gem.
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = Math.max(1.5, r * 0.06);
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.05, r * 0.58, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(0, -r * 0.6);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#f43f5e';
+  ctx.fillRect(-r * 0.07, -r * 0.07, r * 0.14, r * 0.14);
+  ctx.restore();
+  ctx.restore();
+  // Gold ring around the medallion.
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = Math.max(1.5, r * 0.09);
+  ctx.beginPath();
+  ctx.arc(0, 0, r - ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawSea(ctx, state) {
-  // Dusk over the water: indigo sky above, a warm amber horizon below, so the
-  // frame is bright enough to read at a glance and the dark shades still pop.
+  // Royal dusk over the water: deep violet sky above, a warm gold horizon
+  // below, so the frame is vivid at a glance and the dark shades still pop.
   const g = ctx.createLinearGradient(0, 0, 0, VIEW.height);
-  g.addColorStop(0, '#1b2a52');
-  g.addColorStop(0.55, '#14324e');
-  g.addColorStop(0.82, '#2c4a58');
-  g.addColorStop(1, '#6b4423');
+  g.addColorStop(0, '#241a5e');
+  g.addColorStop(0.42, '#1e2a5e');
+  g.addColorStop(0.78, '#2c4a68');
+  g.addColorStop(1, '#7a4a21');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  // Warm glow behind the lighthouse, like the last of the sun.
-  const warm = ctx.createRadialGradient(640, 240, 40, 640, 240, 420);
-  warm.addColorStop(0, 'rgba(251, 191, 36, 0.14)');
+  // Violet nebulae drifting in the sky, so the top of the frame is never flat.
+  for (const [nx, ny, nr] of [[250, 90, 190], [1050, 60, 160]]) {
+    const neb = ctx.createRadialGradient(nx, ny, 10, nx, ny, nr);
+    neb.addColorStop(0, 'rgba(168, 85, 247, 0.14)');
+    neb.addColorStop(1, 'rgba(168, 85, 247, 0)');
+    ctx.fillStyle = neb;
+    ctx.fillRect(nx - nr, ny - nr, nr * 2, nr * 2);
+  }
+  // Warm gold glow behind the lighthouse, like the last of the sun.
+  const warm = ctx.createRadialGradient(640, 240, 40, 640, 240, 480);
+  warm.addColorStop(0, 'rgba(251, 191, 36, 0.22)');
   warm.addColorStop(1, 'rgba(251, 191, 36, 0)');
   ctx.fillStyle = warm;
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  // Stars, fixed in the upper sky, twinkling gently.
+  // Stars, fixed in the upper sky, twinkling gently — brighter now, so the
+  // violet sky sparkles instead of sitting empty.
   for (const s of state.stars) {
-    ctx.globalAlpha = 0.4 + 0.35 * Math.sin(state.time * s.twinkle + s.phase);
-    ctx.fillStyle = '#dbeafe';
+    ctx.globalAlpha = 0.5 + 0.4 * Math.sin(state.time * s.twinkle + s.phase);
+    ctx.fillStyle = '#e0e7ff';
     ctx.fillRect(s.x, s.y, s.size, s.size);
   }
   ctx.globalAlpha = 1;
-  // The moon, low on the right, so the top of the frame is never empty.
+  // The moon, low on the right, with a gold halo, so the top of the frame
+  // is never empty.
   ctx.save();
   ctx.shadowColor = '#fef9c3';
   ctx.shadowBlur = 24;
@@ -50,13 +199,18 @@ function drawSea(ctx, state) {
   ctx.arc(1180, 116, 22, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(1180, 116, 30, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.fillStyle = 'rgba(27, 42, 82, 0.55)';
   ctx.beginPath();
   ctx.arc(1172, 110, 19, 0, Math.PI * 2);
   ctx.fill();
   // Slow swell lines rolling across the water.
   ctx.save();
-  ctx.strokeStyle = 'rgba(125, 211, 252, 0.10)';
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.14)';
   ctx.lineWidth = 2;
   for (let i = 0; i < 5; i += 1) {
     const y = 120 + i * 62 + Math.sin(state.time * 0.7 + i * 1.3) * 6;
@@ -66,6 +220,14 @@ function drawSea(ctx, state) {
     ctx.bezierCurveTo(1080, y - 12, 1180, y + 4, 1280, y);
     ctx.stroke();
   }
+  // A gold shimmer along the horizon, where the sun went down.
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, 392);
+  ctx.bezierCurveTo(320, 386, 640, 398, 960, 388);
+  ctx.bezierCurveTo(1080, 384, 1180, 394, 1280, 390);
+  ctx.stroke();
   // Rings spreading from the lighthouse, like a tide going out.
   for (let i = 0; i < 4; i += 1) {
     const phase = ((state.time * 0.12 + i * 0.25) % 1) * 300;
@@ -108,8 +270,9 @@ function drawLighthouse(ctx, state) {
   ctx.arc(x, y, LIGHTHOUSE.safeRadius, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
-  // Stone tower.
-  ctx.fillStyle = '#e2e8f0';
+  // Stone tower of the royal light: lavender-white stone, gold bands, and
+  // a violet pennant snapping above the lamp.
+  ctx.fillStyle = '#e0e7ff';
   ctx.beginPath();
   ctx.moveTo(x - 20, y + 34);
   ctx.lineTo(x - 13, y - 22);
@@ -117,19 +280,35 @@ function drawLighthouse(ctx, state) {
   ctx.lineTo(x + 20, y + 34);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#f43f5e';
-  ctx.fillRect(x - 16, y + 8, 32, 12);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(x - 17, y + 4, 34, 4);
+  ctx.fillRect(x - 15, y + 16, 30, 4);
   ctx.fillStyle = '#1e293b';
   ctx.fillRect(x - 15, y - 34, 30, 14);
-  // The lamp glows warm and steady: the light the keeper defends.
+  // Violet pennant on a gold pole, waving with time.
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 34);
+  ctx.lineTo(x, y - 50);
+  ctx.stroke();
+  const wave = Math.sin(state.time * 5) * 3;
+  ctx.fillStyle = '#7c3aed';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 50);
+  ctx.lineTo(x + 20, y - 46 + wave);
+  ctx.lineTo(x, y - 42);
+  ctx.closePath();
+  ctx.fill();
+  // The lamp glows warm and steady: the light Aria defends.
   const lampColor = '#fde047';
   const pulse = 0.75 + 0.25 * Math.sin(state.time * 4);
   ctx.save();
   ctx.shadowColor = lampColor;
-  ctx.shadowBlur = 26 * pulse;
+  ctx.shadowBlur = 34 * pulse;
   ctx.fillStyle = lampColor;
   ctx.beginPath();
-  ctx.arc(x, y - 27, 9, 0, Math.PI * 2);
+  ctx.arc(x, y - 27, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
   // Rocky base.
@@ -225,49 +404,125 @@ function drawHealthBar(ctx, x, y, w, h, frac, color) {
 }
 
 function drawShade(ctx, state, shade) {
-  // A boss is a storm orb, not a shade: a thick ring, a glowing core and
-  // swirling spikes — and a gold crown on the miniboss says at a glance
-  // that this one is not a normal shade.
+  // A boss is a royal, not a shade: the Dark Queen wears a tall crown and a
+  // flowing cape; the Storm King is a storm emperor with a lightning crown
+  // and a storm aura. Same hitboxes, same attacks — the look is the change.
   if (shade.bossKind) {
     const isBig = shade.bossKind === 'big';
     const def = isBig ? BOSS.big : BOSS.mini;
+    const R = def.radius;
     ctx.save();
-    ctx.shadowColor = isBig ? '#a855f7' : '#fbbf24';
-    ctx.shadowBlur = 24;
-    drawPolygon(ctx, shade.x, shade.y, 10, def.radius * 1.18, Math.PI / 6 + state.time * 0.2, 'rgba(148,163,184,0.9)');
-    ctx.shadowBlur = 0;
-    drawPolygon(ctx, shade.x, shade.y, 10, def.radius, state.time * 0.25, '#1e293b');
+    // Flowing dark cape behind the boss, waving with time.
+    const flutter = Math.sin(state.time * 3) * 6;
+    ctx.fillStyle = isBig ? 'rgba(30, 27, 75, 0.95)' : 'rgba(46, 16, 101, 0.95)';
     ctx.beginPath();
-    ctx.arc(shade.x, shade.y, def.radius * 0.6, 0, Math.PI * 2);
-    ctx.fillStyle = isBig ? '#a855f7' : '#fbbf24';
+    ctx.moveTo(shade.x - R * 0.7, shade.y - R * 0.2);
+    ctx.quadraticCurveTo(shade.x - R * 1.25, shade.y + R * 0.7, shade.x - R * 0.5 + flutter, shade.y + R * 1.35);
+    ctx.lineTo(shade.x + R * 0.5 + flutter, shade.y + R * 1.35);
+    ctx.quadraticCurveTo(shade.x + R * 1.25, shade.y + R * 0.7, shade.x + R * 0.7, shade.y - R * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = isBig ? '#a855f7' : '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(shade.x - R * 0.5 + flutter, shade.y + R * 1.35);
+    ctx.lineTo(shade.x + R * 0.5 + flutter, shade.y + R * 1.35);
+    ctx.stroke();
+    // Spiked storm ring and glowing core.
+    ctx.shadowColor = isBig ? '#a855f7' : '#fbbf24';
+    ctx.shadowBlur = 26;
+    drawPolygon(ctx, shade.x, shade.y, 10, R * 1.18, Math.PI / 6 + state.time * 0.2, 'rgba(148,163,184,0.9)');
+    ctx.shadowBlur = 0;
+    drawPolygon(ctx, shade.x, shade.y, 10, R, state.time * 0.25, '#1e293b');
+    ctx.beginPath();
+    ctx.arc(shade.x, shade.y, R * 0.6, 0, Math.PI * 2);
+    ctx.fillStyle = isBig ? '#a855f7' : '#7c3aed';
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(shade.x, shade.y, def.radius * 0.35, 0, Math.PI * 2);
-    ctx.fillStyle = isBig ? '#e9d5ff' : '#fef3c7';
+    ctx.arc(shade.x, shade.y, R * 0.35, 0, Math.PI * 2);
+    ctx.fillStyle = isBig ? '#e9d5ff' : '#c4b5fd';
+    ctx.fill();
+    // Lightning accents on the Storm King: jagged gold bolts radiating from
+    // the core, turning slowly with time.
+    if (isBig) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i += 1) {
+        const a = state.time * 0.4 + (i / 3) * Math.PI * 2;
+        const x1 = shade.x + Math.cos(a) * R * 0.45;
+        const y1 = shade.y + Math.sin(a) * R * 0.45;
+        const x2 = shade.x + Math.cos(a + 0.35) * R * 0.85;
+        const y2 = shade.y + Math.sin(a + 0.35) * R * 0.85;
+        const xm = shade.x + Math.cos(a + 0.15) * R * 0.62;
+        const ym = shade.y + Math.sin(a + 0.15) * R * 0.62;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(xm + 8, ym - 6);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      // Storm aura: orbiting violet sparks.
+      ctx.fillStyle = '#e9d5ff';
+      for (let i = 0; i < 6; i += 1) {
+        const a = state.time * 0.9 + (i / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(shade.x + Math.cos(a) * R * 1.05, shade.y + Math.sin(a) * R * 1.05, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Big glowing eyes with an angry slant, facing the hunted target.
+    const faceAngle = shade.target === 'keeper'
+      ? Math.atan2(state.keeper.y - shade.y, state.keeper.x - shade.x)
+      : Math.atan2(240 - shade.y, 640 - shade.x);
+    const ex = Math.cos(faceAngle) * R * 0.2;
+    const ey = Math.sin(faceAngle) * R * 0.2;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(shade.x + ex - R * 0.16, shade.y + ey - R * 0.1, R * 0.09, R * 0.13, 0, 0, Math.PI * 2);
+    ctx.ellipse(shade.x + ex + R * 0.16, shade.y + ey - R * 0.1, R * 0.09, R * 0.13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isBig ? '#7c3aed' : '#a855f7';
+    ctx.beginPath();
+    ctx.arc(shade.x + ex - R * 0.16, shade.y + ey - R * 0.08, R * 0.055, 0, Math.PI * 2);
+    ctx.arc(shade.x + ex + R * 0.16, shade.y + ey - R * 0.08, R * 0.055, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#111827';
     ctx.beginPath();
-    ctx.arc(shade.x - def.radius * 0.22, shade.y - def.radius * 0.18, def.radius * 0.1, 0, Math.PI * 2);
-    ctx.arc(shade.x + def.radius * 0.2, shade.y - def.radius * 0.16, def.radius * 0.1, 0, Math.PI * 2);
+    ctx.arc(shade.x + ex - R * 0.16, shade.y + ey - R * 0.08, R * 0.028, 0, Math.PI * 2);
+    ctx.arc(shade.x + ex + R * 0.16, shade.y + ey - R * 0.08, R * 0.028, 0, Math.PI * 2);
     ctx.fill();
+    // An angry brow over each eye.
+    ctx.strokeStyle = '#111827';
+    ctx.lineWidth = Math.max(2, R * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(shade.x + ex - R * 0.26, shade.y + ey - R * 0.26);
+    ctx.lineTo(shade.x + ex - R * 0.06, shade.y + ey - R * 0.16);
+    ctx.moveTo(shade.x + ex + R * 0.26, shade.y + ey - R * 0.26);
+    ctx.lineTo(shade.x + ex + R * 0.06, shade.y + ey - R * 0.16);
+    ctx.stroke();
     ctx.restore();
-    if (!isBig) {
-      // The miniboss wears a gold crown.
-      ctx.fillStyle = '#fbbf24';
-      ctx.strokeStyle = '#78350f';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(shade.x - 22, shade.y - shade.radius - 6);
-      ctx.lineTo(shade.x - 22, shade.y - shade.radius - 20);
-      ctx.lineTo(shade.x - 11, shade.y - shade.radius - 10);
-      ctx.lineTo(shade.x, shade.y - shade.radius - 24);
-      ctx.lineTo(shade.x + 11, shade.y - shade.radius - 10);
-      ctx.lineTo(shade.x + 22, shade.y - shade.radius - 20);
-      ctx.lineTo(shade.x + 22, shade.y - shade.radius - 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
+    // The crown: tall and spiked, gold with dark outline, gems set in it.
+    ctx.fillStyle = '#fbbf24';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    const crownY = shade.y - shade.radius - 6;
+    const crownH = isBig ? 30 : 22;
+    const crownW = isBig ? 34 : 24;
+    ctx.beginPath();
+    ctx.moveTo(shade.x - crownW, crownY);
+    ctx.lineTo(shade.x - crownW, crownY - crownH + 8);
+    ctx.lineTo(shade.x - crownW / 2, crownY - crownH + 16);
+    ctx.lineTo(shade.x, crownY - crownH);
+    ctx.lineTo(shade.x + crownW / 2, crownY - crownH + 16);
+    ctx.lineTo(shade.x + crownW, crownY - crownH + 8);
+    ctx.lineTo(shade.x + crownW, crownY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = isBig ? '#a855f7' : '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(shade.x, crownY - crownH + 8, 3.5, 0, Math.PI * 2);
+    ctx.fill();
     // The miniboss shows its health above its head — no bar, no boss fight.
     // The Storm King skips this one: its health already rides across the
     // top of the screen, and a second bar would sit on top of it. The bar
@@ -297,7 +552,7 @@ function drawShade(ctx, state, shade) {
   // A stalker about to lunge flashes white: the danger is telegraphed, not cheap.
   const flashing = telegraphing && Math.sin(state.time * 24) > 0;
   ctx.fillStyle = shade.hitFlash > 0 || flashing ? '#ffffff' : def.body;
-  // Eyes face whatever the shade is hunting: the keeper, or the light.
+  // Eyes face whatever the shade is hunting: Aria, or the light.
   const faceAngle = shade.target === 'keeper'
     ? Math.atan2(state.keeper.y - shade.y, state.keeper.x - shade.x)
     : Math.atan2(240 - shade.y, 640 - shade.x);
@@ -308,6 +563,126 @@ function drawShade(ctx, state, shade) {
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.lineWidth = 2.5;
   ctx.stroke();
+  // Each type is a little character, not plain geometry: horns, a helm,
+  // armor plates, a tail — drawn in the facing frame, so the personality
+  // travels with the creature. Hitboxes and behaviour are untouched.
+  const fx = Math.cos(faceAngle);
+  const fy = Math.sin(faceAngle);
+  const bx = -fx; // behind the creature
+  const by = -fy;
+  const px = -fy; // perpendicular to the facing
+  const py = fx;
+  const r = shade.radius;
+  if (shade.type === 'darter') {
+    // Shadow Imp: two curved horns at the back.
+    ctx.fillStyle = '#065f46';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(bx * r * 0.7 + px * s * r * 0.45, by * r * 0.7 + py * s * r * 0.45);
+      ctx.lineTo(bx * r * 1.2 + px * s * r * 0.8, by * r * 1.2 + py * s * r * 0.8);
+      ctx.lineTo(bx * r * 0.95 + px * s * r * 0.12, by * r * 0.95 + py * s * r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (shade.type === 'drifter') {
+    // Shadow Blob: little horns and a jagged little mouth.
+    ctx.fillStyle = '#4c1d95';
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(bx * r * 0.75 + px * s * r * 0.4, by * r * 0.75 + py * s * r * 0.4);
+      ctx.lineTo(bx * r * 1.05 + px * s * r * 0.6, by * r * 1.05 + py * s * r * 0.6);
+      ctx.lineTo(bx * r * 0.9 + px * s * r * 0.1, by * r * 0.9 + py * s * r * 0.1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath();
+    ctx.moveTo(fx * r * 0.75, fy * r * 0.75);
+    ctx.lineTo(fx * r * 0.4 + px * r * 0.2, fy * r * 0.4 + py * r * 0.2);
+    ctx.lineTo(fx * r * 0.4 - px * r * 0.2, fy * r * 0.4 - py * r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+  } else if (shade.type === 'splitter') {
+    // Dark Knight: a visor brow across the helm and spikes on the back.
+    ctx.save();
+    ctx.rotate(faceAngle);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(r * 0.05, -r * 0.62, r * 0.5, r * 0.26);
+    ctx.fillStyle = '#7f1d1d';
+    for (const s of [-1, 0, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.8, s * r * 0.42 - r * 0.14);
+      ctx.lineTo(-r * 1.18, s * r * 0.42);
+      ctx.lineTo(-r * 0.8, s * r * 0.42 + r * 0.14);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (shade.type === 'hulk') {
+    // Armored Golem: an inner armor plate and rivets at the corners.
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-r * 0.55, -r * 0.55, r * 1.1, r * 1.1);
+    ctx.fillStyle = '#fca5a5';
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(sx * r * 0.55, sy * r * 0.55, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (shade.type === 'stalker') {
+    // Cursed Wisp: two trailing wisp tails behind it.
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.75)';
+    ctx.lineWidth = 2;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(bx * r * 0.8 + px * s * r * 0.3, by * r * 0.8 + py * s * r * 0.3);
+      ctx.quadraticCurveTo(
+        bx * r * 1.3 + px * s * r * 0.55, by * r * 1.3 + py * s * r * 0.55,
+        bx * r * 1.1 + px * s * r * 0.85, by * r * 1.1 + py * s * r * 0.85,
+      );
+      ctx.stroke();
+    }
+  } else if (shade.type === 'spitter') {
+    // Venom Spitter: a dark mouth at the front, mid-spit.
+    ctx.fillStyle = '#1a2e05';
+    ctx.beginPath();
+    ctx.arc(fx * r * 0.5, fy * r * 0.5, r * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#a3e635';
+    ctx.beginPath();
+    ctx.arc(fx * r * 0.72, fy * r * 0.72, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shade.type === 'shard') {
+    // Cursed Shard: a bright inner core and a sparkle above it.
+    ctx.fillStyle = 'rgba(253, 164, 175, 0.9)';
+    ctx.beginPath();
+    ctx.moveTo(fx * r * 0.45, fy * r * 0.45);
+    ctx.lineTo(px * r * 0.45, py * r * 0.45);
+    ctx.lineTo(-fx * r * 0.45, -fy * r * 0.45);
+    ctx.lineTo(-px * r * 0.45, -py * r * 0.45);
+    ctx.closePath();
+    ctx.fill();
+    const tw = 0.5 + 0.5 * Math.sin(state.time * 6);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.4 + 0.5 * tw})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -r - 12);
+    ctx.lineTo(0, -r - 4);
+    ctx.moveTo(-4, -r - 8);
+    ctx.lineTo(4, -r - 8);
+    ctx.stroke();
+  } else if (shade.type === 'wisp') {
+    // Golden Wisp: a twinkling sparkle above it.
+    const tw = 0.5 + 0.5 * Math.sin(state.time * 6 + 1);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.5 + 0.5 * tw})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -r - 13);
+    ctx.lineTo(0, -r - 5);
+    ctx.moveTo(-4, -r - 9);
+    ctx.lineTo(4, -r - 9);
+    ctx.stroke();
+  }
   ctx.restore();
   // Eyes: they face the hunted target, and glow red on the nearest threat.
   const ex = Math.cos(faceAngle) * shade.radius * 0.34;
@@ -349,48 +724,179 @@ function drawShade(ctx, state, shade) {
   }
 }
 
-/** The keeper: a hooded archer in teal, bow drawn toward his aim. */
+/** Aria, the Royal Archer: an original anime royal — silver-violet hair, a
+ * golden circlet, a deep-blue robe with gold trim, a flowing cape, and an
+ * ornate golden bow. Bold outlines and strong contrast, so she reads
+ * instantly against the dark sea even at her small size. The collision
+ * radius is unchanged; only the look is new. */
 function drawKeeper(ctx, state) {
   const k = state.keeper;
   if (state.screen === 'title' && state.wave === 0) return;
   const blink = k.invuln > 0 && Math.sin(state.time * 30) > 0;
+  // A little walk bob while moving, so the run reads as a run.
+  const bob = state.stationary ? 0 : Math.sin(state.time * 14) * 1.5;
   ctx.save();
   ctx.globalAlpha = blink ? 0.35 : 1;
-  ctx.translate(k.x, k.y);
-  // A soft glow underfoot, so the keeper never melts into the sea.
+  ctx.translate(k.x, k.y + bob);
+  // A violet-gold glow underfoot, so Aria never melts into the sea.
   ctx.save();
-  ctx.shadowColor = '#2dd4bf';
-  ctx.shadowBlur = 16;
-  ctx.fillStyle = '#0d9488';
+  ctx.shadowColor = '#a78bfa';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = 'rgba(124, 58, 237, 0.55)';
   ctx.beginPath();
-  ctx.arc(0, 0, k.radius, 0, Math.PI * 2);
+  ctx.ellipse(0, 4, 18, 9, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-  // Hood and face.
-  ctx.fillStyle = '#0f766e';
+  const fx = Math.cos(k.facing);
+  const fy = Math.sin(k.facing);
+  const px = -fy;
+  const py = fx;
+  // The royal cape: deep blue, flaring behind her, gold-trimmed hem,
+  // fluttering with time.
+  const flutter = Math.sin(state.time * 6) * 2.5;
+  ctx.fillStyle = HERO.cape;
   ctx.beginPath();
-  ctx.arc(0, -3, 10, 0, Math.PI * 2);
+  ctx.moveTo(-9, -8);
+  ctx.quadraticCurveTo(-17, 2, -13 + flutter, 15);
+  ctx.quadraticCurveTo(0, 19, 13 + flutter, 15);
+  ctx.quadraticCurveTo(17, 2, 9, -8);
+  ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#fef3c7';
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(Math.cos(k.facing) * 3, -3 + Math.sin(k.facing) * 3, 4.5, 0, Math.PI * 2);
+  ctx.moveTo(-13 + flutter, 15);
+  ctx.quadraticCurveTo(0, 19, 13 + flutter, 15);
+  ctx.stroke();
+  // The robe: deep royal blue with a gold belt.
+  ctx.fillStyle = HERO.robe;
+  ctx.beginPath();
+  ctx.moveTo(-9, -8);
+  ctx.lineTo(9, -8);
+  ctx.lineTo(12, 12);
+  ctx.lineTo(-12, 12);
+  ctx.closePath();
   ctx.fill();
-  // The bow: an arc ahead of the keeper, drawn toward his aim.
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-11, 4);
+  ctx.lineTo(11, 4);
+  ctx.stroke();
+  // Flowing silver-violet hair: a mass behind the head and two strands
+  // falling to the shoulders.
+  ctx.fillStyle = HERO.hair;
+  ctx.beginPath();
+  ctx.arc(0, -9, 11.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = HERO.hairDark;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(s * 9, -12);
+    ctx.quadraticCurveTo(s * 15, -2, s * 11 + flutter * 0.4, 8);
+    ctx.lineTo(s * 6, 8);
+    ctx.quadraticCurveTo(s * 9, -2, s * 6, -12);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // The face: warm skin, offset a touch toward the aim.
+  ctx.fillStyle = HERO.skin;
+  ctx.beginPath();
+  ctx.arc(fx * 2, -9 + fy * 2, 8, 0, Math.PI * 2);
+  ctx.fill();
+  // Fringe across the forehead.
+  ctx.fillStyle = HERO.hair;
+  ctx.beginPath();
+  ctx.arc(fx * 2, -11 + fy * 2, 8, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.closePath();
+  ctx.fill();
+  // Big anime eyes: white, violet iris, dark pupil, bright highlight,
+  // lash flicks — the face that sells the character at a glance.
+  const eyeY = -9 + fy * 2;
+  const eyeX = fx * 2;
+  for (const s of [-1, 1]) {
+    const ex = eyeX + px * s * 3.4;
+    const ey = eyeY + py * s * 3.4;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 2.4, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = HERO.eye;
+    ctx.beginPath();
+    ctx.arc(ex, ey + 0.4, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e1b4b';
+    ctx.beginPath();
+    ctx.arc(ex, ey + 0.4, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ex - 0.7, ey - 1, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#1e1b4b';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ex + px * s * 1.8, ey - 2.6);
+    ctx.lineTo(ex + px * s * 3.2, ey - 4);
+    ctx.stroke();
+  }
+  // Blush.
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.6)';
+  ctx.beginPath();
+  ctx.arc(eyeX - px * 5.5, eyeY + 3.5, 1.4, 0, Math.PI * 2);
+  ctx.arc(eyeX + px * 5.5, eyeY + 3.5, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+  // The golden circlet with a rose gem.
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, -10, 9, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(0, -19);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#f43f5e';
+  ctx.fillRect(-2, -2, 4, 4);
+  ctx.restore();
+  // The ornate golden bow: an arc ahead, drawn toward the aim, with curled
+  // tips and a taut string. While standing still the bow is drawn: a nocked
+  // arrow glows at the string.
   ctx.save();
   ctx.rotate(k.facing);
-  ctx.strokeStyle = '#92400e';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = HERO.gold;
+  ctx.lineWidth = 3.5;
   ctx.beginPath();
-  ctx.arc(10, 0, 12, -Math.PI * 0.55, Math.PI * 0.55);
+  ctx.arc(11, 0, 13, -Math.PI * 0.55, Math.PI * 0.55);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.fillStyle = HERO.gold;
+  for (const s of [-1, 1]) {
+    const tx = 11 + Math.cos(s * Math.PI * 0.55) * 13;
+    const ty = Math.sin(s * Math.PI * 0.55) * 13;
+    ctx.beginPath();
+    ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(10 + Math.cos(-Math.PI * 0.55) * 12, Math.sin(-Math.PI * 0.55) * 12);
-  ctx.lineTo(10 + Math.cos(Math.PI * 0.55) * 12, Math.sin(Math.PI * 0.55) * 12);
+  ctx.moveTo(11 + Math.cos(-Math.PI * 0.55) * 13, Math.sin(-Math.PI * 0.55) * 13);
+  ctx.lineTo(11 + Math.cos(Math.PI * 0.55) * 13, Math.sin(Math.PI * 0.55) * 13);
   ctx.stroke();
+  if (state.stationary && state.screen === 'play') {
+    // Nocked arrow, glowing gold, ready to loose.
+    ctx.save();
+    ctx.shadowColor = '#fde047';
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(26, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
-  // A shield, when the Aegis is up, rings the keeper in green.
+  // A shield, when the Aegis is up, rings Aria in green.
   if (k.shield) {
     ctx.strokeStyle = `rgba(74, 222, 128, ${0.7 + 0.3 * Math.sin(state.time * 6)})`;
     ctx.lineWidth = 3;
@@ -407,8 +913,8 @@ function drawKeeper(ctx, state) {
     ctx.lineWidth = 2;
     ctx.setLineDash([4, 6]);
     ctx.beginPath();
-    ctx.moveTo(k.x + Math.cos(a) * 22, k.y + Math.sin(a) * 22);
-    ctx.lineTo(k.x + Math.cos(a) * 44, k.y + Math.sin(a) * 44);
+    ctx.moveTo(k.x + Math.cos(a) * 24, k.y + Math.sin(a) * 24);
+    ctx.lineTo(k.x + Math.cos(a) * 46, k.y + Math.sin(a) * 46);
     ctx.stroke();
     ctx.restore();
   }
@@ -430,6 +936,8 @@ function drawArrows(ctx, state) {
     ctx.save();
     ctx.translate(arrow.x, arrow.y);
     ctx.rotate(arrow.angle);
+    ctx.shadowColor = arrow.crit ? '#fb923c' : '#fde047';
+    ctx.shadowBlur = 8;
     ctx.strokeStyle = arrow.crit ? '#fb923c' : '#fde68a';
     ctx.lineWidth = arrow.crit ? 4 : 3;
     ctx.beginPath();
@@ -469,9 +977,18 @@ function drawPickup(ctx, state, pickup) {
   const def = PICKUP_TYPES[pickup.kind];
   const bob = Math.sin(state.time * 3 + pickup.bobPhase) * 3;
   const y = pickup.y + bob;
+  // A pulsing gold halo, so a pickup is a prize you notice, not a dot.
+  const pulse = 0.5 + 0.5 * Math.sin(state.time * 4 + pickup.bobPhase);
+  ctx.save();
+  ctx.strokeStyle = `rgba(251, 191, 36, ${0.25 + 0.35 * pulse})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(pickup.x, y, pickup.radius + 6 + pulse * 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
   ctx.save();
   ctx.shadowColor = def.color;
-  ctx.shadowBlur = 14;
+  ctx.shadowBlur = 16;
   ctx.fillStyle = def.color;
   ctx.beginPath();
   ctx.arc(pickup.x, y, pickup.radius, 0, Math.PI * 2);
@@ -491,9 +1008,13 @@ function drawParticles(ctx, state) {
   for (const p of state.particles) {
     ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
     ctx.fillStyle = p.color;
+    ctx.save();
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 10;
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
   ctx.globalAlpha = 1;
   for (const w of state.shockwaves) {
@@ -559,27 +1080,31 @@ function drawHeart(ctx, x, y, filled) {
 
 function drawHud(ctx, state) {
   ctx.textBaseline = 'alphabetic';
-  // Top bar: wave left, score centre, lives right.
+  // Top bar: wave left, score centre, lives right — a royal panel with a
+  // gold rule under it.
   ctx.fillStyle = 'rgba(2, 6, 23, 0.6)';
   roundRect(ctx, 0, 0, VIEW.width, 76, 0);
   ctx.fill();
-  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(251, 191, 36, 0.85)';
+  ctx.fillRect(0, 75, VIEW.width, 2);
   // A skull rides beside the wave number once the waves turn dangerous, so
   // a screenshot reader sees the threat rising.
   const danger = state.bossKind || state.wave >= 10 ? '☠ ' : '';
-  ctx.fillStyle = state.bossKind ? '#c084fc' : state.surge ? '#fb923c' : '#7dd3fc';
-  ctx.font = 'bold 28px system-ui, sans-serif';
-  ctx.fillText(state.surge ? `${danger}WAVE ${state.wave} · SURGE` : `${danger}WAVE ${state.wave}`, 24, 36);
+  const waveColor = state.bossKind ? '#c084fc' : state.surge ? '#fb923c' : '#7dd3fc';
+  displayText(
+    ctx,
+    state.surge ? `${danger}WAVE ${state.wave} · SURGE` : `${danger}WAVE ${state.wave}`,
+    24, 38, `bold 30px ${DISPLAY_FONT}`, waveColor, 'left',
+  );
   const left = state.waveState === 'fighting'
     ? state.waveTotal - state.waveSpawned + state.shades.length
     : 0;
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#94a3b8';
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText(state.waveState === 'fighting' ? `${left} SHADES LEFT` : 'GET READY…', 24, 60);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 38px system-ui, sans-serif';
-  ctx.fillText(`SCORE ${String(state.score).padStart(6, '0')}`, 640, 42);
+  displayText(ctx, `SCORE ${String(state.score).padStart(6, '0')}`, 640, 44, `bold 40px ${DISPLAY_FONT}`, goldGradient(ctx, 8, 48));
   const mult = Math.min(5, 1 + Math.floor(state.combo / 5));
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillStyle = state.combo >= 2 ? '#fbbf24' : '#94a3b8';
@@ -599,10 +1124,7 @@ function drawHud(ctx, state) {
   if (state.boss && state.boss.hp > 0 && state.screen === 'play') {
     const bw = 560;
     const bx = (VIEW.width - bw) / 2;
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#e9d5ff';
-    ctx.font = 'bold 14px system-ui, sans-serif';
-    ctx.fillText('☠ THE STORM KING ☠', 640, 92);
+    displayText(ctx, '☠ THE STORM KING ☠', 640, 92, `bold 16px ${DISPLAY_FONT}`, '#e9d5ff', 'center', 'rgba(2, 6, 23, 0.92)', 4);
     ctx.fillStyle = 'rgba(2, 6, 23, 0.7)';
     roundRect(ctx, bx, 98, bw, 12, 6);
     ctx.fill();
@@ -616,11 +1138,13 @@ function drawHud(ctx, state) {
   ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText('LIVES', 1120, 37);
 
-  // Bottom bar: keeper hearts left, flare charges right, best + upgrades centre.
+  // Bottom bar: Aria's portrait and hearts left, flare charges right, best
+  // + upgrades centre.
+  drawHeroPortrait(ctx, 30, 452, 13);
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = 'bold 14px system-ui, sans-serif';
-  ctx.fillText('KEEPER HP', 24, 448);
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = `bold 14px ${DISPLAY_FONT}`;
+  ctx.fillText('ARIA', 50, 448);
   for (let i = 0; i < state.keeper.maxHp; i += 1) {
     drawHeart(ctx, 118 + i * 22, 452, i < state.keeper.hp);
   }
@@ -651,9 +1175,7 @@ function drawHud(ctx, state) {
   // The Archero rule, taught in the first wave and then out of the way.
   if (state.hintTimer > 0 && state.screen === 'play') {
     ctx.globalAlpha = Math.min(1, state.hintTimer);
-    ctx.fillStyle = '#fde68a';
-    ctx.font = 'bold 17px system-ui, sans-serif';
-    ctx.fillText('MOVE TO DODGE  ·  STAND STILL TO SHOOT', 640, 100);
+    displayText(ctx, 'MOVE TO DODGE  ·  STAND STILL TO SHOOT', 640, 102, `bold 18px ${DISPLAY_FONT}`, '#fde68a', 'center', 'rgba(2, 6, 23, 0.92)', 5);
     ctx.globalAlpha = 1;
   }
 }
@@ -668,13 +1190,15 @@ function centreText(ctx, text, y, font, color) {
 function drawTitle(ctx, state) {
   ctx.fillStyle = 'rgba(2, 6, 23, 0.6)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  centreText(ctx, 'BEACONKEEPER II', 140, 'bold 76px system-ui, sans-serif', '#fde047');
-  centreText(ctx, 'STORMLIGHT — the keeper takes up the bow.', 182, '24px system-ui, sans-serif', '#e0f2fe');
+  // Aria's medallion above the title: the hero greets you first.
+  drawHeroPortrait(ctx, 640, 58, 30);
+  displayText(ctx, 'BEACONKEEPER II', 640, 140, `bold 76px ${DISPLAY_FONT}`, goldGradient(ctx, 80, 145));
+  centreText(ctx, 'STORMLIGHT — Aria, the Royal Archer, takes up the bow.', 182, `italic 24px ${DISPLAY_FONT}`, '#e0f2fe');
   centreText(ctx, 'WASD / ARROWS or DRAG — move. Your bow fires on its own when you STAND STILL.', 248, 'bold 19px system-ui, sans-serif', '#f8fafc');
   centreText(ctx, 'Clear the wave, then CHOOSE 1 of 3 upgrades. SPACE — flare blast.', 276, '17px system-ui, sans-serif', '#bae6fd');
   centreText(ctx, 'Shades hunt you AND the light. A shade at the lighthouse costs a lantern;', 308, '17px system-ui, sans-serif', '#bae6fd');
   centreText(ctx, 'a hit on you costs a heart. Spitters shoot slow bolts — keep moving.', 336, '17px system-ui, sans-serif', '#fbbf24');
-  centreText(ctx, 'NEW: Archero-style combat — move to dodge, stand still to shoot.', 364, '17px system-ui, sans-serif', '#bae6fd');
+  centreText(ctx, 'Meet Aria — silver hair, golden circlet, and a bow that never misses.', 364, `italic 17px ${DISPLAY_FONT}`, '#e9d5ff');
   centreText(ctx, 'Every wave the shades grow stronger. A MINIBOSS every 10 waves — THE STORM KING every 50.', 392, '17px system-ui, sans-serif', '#fbbf24');
   const blink = 0.6 + 0.4 * Math.sin(state.time * 3);
   ctx.globalAlpha = blink;
@@ -688,8 +1212,17 @@ function drawUpgrade(ctx, state) {
   const choices = state.upgradeChoices ?? [];
   ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  centreText(ctx, state.upgradeBonus ? 'BOSS REWARD!' : `WAVE ${state.wave} CLEAR!`, 84, 'bold 30px system-ui, sans-serif', '#fbbf24');
-  centreText(ctx, state.upgradeBonus ? 'CHOOSE A BONUS UPGRADE' : 'CHOOSE AN UPGRADE', 126, 'bold 44px system-ui, sans-serif', '#f8fafc');
+  // Aria watches over the choice, top left.
+  drawHeroPortrait(ctx, 64, 64, 26);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = `bold 18px ${DISPLAY_FONT}`;
+  ctx.fillText('ARIA', 100, 58);
+  ctx.fillStyle = '#c4b5fd';
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillText('ROYAL ARCHER', 100, 78);
+  displayText(ctx, state.upgradeBonus ? 'BOSS REWARD!' : `WAVE ${state.wave} CLEAR!`, 640, 84, `bold 30px ${DISPLAY_FONT}`, goldGradient(ctx, 56, 88));
+  displayText(ctx, state.upgradeBonus ? 'CHOOSE A BONUS UPGRADE' : 'CHOOSE AN UPGRADE', 640, 126, `bold 44px ${DISPLAY_FONT}`, '#f8fafc');
   ctx.font = '17px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#bae6fd';
@@ -716,7 +1249,7 @@ function drawUpgrade(ctx, state) {
     ctx.font = '64px system-ui, sans-serif';
     ctx.fillText(choice.glyph, x + cardW / 2, cardY + 84);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 24px system-ui, sans-serif';
+    ctx.font = `bold 26px ${DISPLAY_FONT}`;
     ctx.fillText(choice.name, x + cardW / 2, cardY + 128);
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '16px system-ui, sans-serif';
@@ -744,17 +1277,21 @@ function drawUpgrade(ctx, state) {
 function drawGameOver(ctx, state) {
   ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
   ctx.fillRect(0, 0, VIEW.width, VIEW.height);
-  centreText(ctx, 'THE LIGHT HAS GONE OUT', 150, 'bold 52px system-ui, sans-serif', '#f87171');
-  centreText(ctx, `FINAL SCORE  ${state.score}`, 216, 'bold 38px system-ui, sans-serif', '#f8fafc');
-  centreText(ctx, `WAVE ${state.wave}  ·  BEST COMBO ${state.bestCombo}  ·  SHADES BURNED ${state.kills}`, 262, '21px system-ui, sans-serif', '#e0f2fe');
+  // Aria's medallion above the farewell: the hero will return.
+  drawHeroPortrait(ctx, 640, 92, 28);
+  displayText(ctx, 'THE LIGHT HAS GONE OUT', 640, 168, `bold 52px ${DISPLAY_FONT}`, '#f87171');
+  centreText(ctx, `FINAL SCORE  ${state.score}`, 226, `bold 38px ${DISPLAY_FONT}`, '#f8fafc');
+  centreText(ctx, `WAVE ${state.wave}  ·  BEST COMBO ${state.bestCombo}  ·  SHADES BURNED ${state.kills}`, 268, '21px system-ui, sans-serif', '#e0f2fe');
+  centreText(ctx, 'ARIA, THE ROYAL ARCHER', 296, `bold 20px ${DISPLAY_FONT}`, '#fbbf24');
   const taken = upgradesSummary(state);
-  if (taken) centreText(ctx, `UPGRADES: ${taken}`, 292, '17px system-ui, sans-serif', '#fbbf24');
+  if (taken) centreText(ctx, `UPGRADES: ${taken}`, 324, '17px system-ui, sans-serif', '#fbbf24');
   if (state.score >= state.best && state.score > 0) {
-    centreText(ctx, 'NEW BEST SCORE!', 330, 'bold 23px system-ui, sans-serif', '#fbbf24');
+    centreText(ctx, 'NEW BEST SCORE!', 352, 'bold 23px system-ui, sans-serif', '#fbbf24');
   }
+  centreText(ctx, 'The light endures — Aria will return.', 384, `italic 18px ${DISPLAY_FONT}`, '#e9d5ff');
   const blink = 0.6 + 0.4 * Math.sin(state.time * 3);
   ctx.globalAlpha = blink;
-  centreText(ctx, 'PRESS R OR CLICK TO RELIGHT', 396, 'bold 24px system-ui, sans-serif', '#ffffff');
+  centreText(ctx, 'PRESS R OR CLICK TO RELIGHT', 420, 'bold 24px system-ui, sans-serif', '#ffffff');
   ctx.globalAlpha = 1;
 }
 
@@ -777,6 +1314,19 @@ export function render(ctx, state) {
   drawLighthouse(ctx, state);
   for (const pickup of state.pickups) drawPickup(ctx, state, pickup);
   for (const shade of state.shades) drawShade(ctx, state, shade);
+  // The Dark Queen's name rides above her health bar — drawn after every
+  // shade, on a dark pill, so no staged shade can ever cover it.
+  for (const shade of state.shades) {
+    if (shade.bossKind === 'mini') {
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+      roundRect(ctx, shade.x - 60, shade.y - shade.radius - 58, 120, 17, 8);
+      ctx.fill();
+      ctx.font = 'bold 11px Georgia, "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillText('THE DARK QUEEN', shade.x, shade.y - shade.radius - 45);
+    }
+  }
   drawBolts(ctx, state);
   drawKeeper(ctx, state);
   drawArrows(ctx, state);
@@ -785,13 +1335,10 @@ export function render(ctx, state) {
   if (state.bannerTimer > 0 && state.screen === 'play') {
     const bannerText = state.bossKind ? `☠ ${state.banner} ☠` : state.banner;
     ctx.globalAlpha = Math.min(1, state.bannerTimer);
-    ctx.font = 'bold 44px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
-    ctx.strokeText(bannerText, 640, 150);
-    ctx.fillStyle = state.bossKind ? '#c084fc' : state.surge ? '#fb923c' : '#fde047';
-    ctx.fillText(bannerText, 640, 150);
+    displayText(
+      ctx, bannerText, 640, 150, `bold 44px ${DISPLAY_FONT}`,
+      state.bossKind ? '#c084fc' : state.surge ? '#fb923c' : goldGradient(ctx, 112, 154),
+    );
     ctx.globalAlpha = 1;
   }
   if (state.screen === 'title') drawTitle(ctx, state);
